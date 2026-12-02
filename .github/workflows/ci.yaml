@@ -1,24 +1,36 @@
-name: CI
+name: Continuous Integration
 
+# Runs on every PR against development or main (including development -> main).
+# CI only verifies code and deploys nothing.
 on:
   pull_request:
-    branches: [main, development]
+    branches: [development, main]
+
+permissions:
+  contents: read
+
+# A new push to the same PR makes the previous run stale, so cancel it to save compute
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.head_ref }}
+  cancel-in-progress: true
 
 jobs:
   ci:
-    name: Commit validation, build and test
-
+    name: Validates PR commits, build and test project
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
+    # Matrix can include other node version for future migrations
     strategy:
       matrix:
-        node-version: [22]
+        node-version: [24]
 
     steps:
+      # Depth 0 is needed so commitlint can walk the PR's full commit range
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
-          fetch-depth: 0 # Needed for commit history
+          fetch-depth: 0
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
@@ -32,15 +44,17 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      # Checks that every commit in the PR follows the commit linting rules
       - name: Validate commit messages
         run: |
           npx commitlint \
-            --from=origin/${{ github.event.pull_request.base.ref }} \
-            --to=HEAD \
+            --from=${{ github.event.pull_request.base.sha }} \
+            --to=${{ github.event.pull_request.head.sha }} \
             --verbose
 
       - name: Build project
         run: pnpm build
 
+      # --if-present skips the step instead of failing when there is no "test" script
       - name: Run tests
-        run: pnpm test --if-present
+        run: pnpm run --if-present test

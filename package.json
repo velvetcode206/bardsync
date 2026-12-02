@@ -4,13 +4,12 @@
   "private": true,
   "packageManager": "pnpm@12.4.2",
   "engines": {
-    "node": ">=24.21.0",
-    "pnpm": ">=12.4.2"
+    "node": "^24.21.0",
+    "pnpm": "^12.4.2"
   },
   "scripts": {
     "build": "nuxt build",
     "dev": "nuxt dev",
-    "dev:remote": "CLOUDFLARE_ENV=development nuxt dev",
     "generate": "nuxt generate",
     "preview": "nuxt preview",
     "postinstall": "nuxt prepare",
@@ -24,8 +23,8 @@
     "db:generate:custom": "drizzle-kit generate --custom",
     "db:studio:local": "drizzle-kit studio --config=drizzle.local.config.ts",
     "db:studio:remote": "drizzle-kit studio",
-    "db:migrate:local": "wrangler d1 migrations apply bardsync-development --local",
-    "db:migrate:remote": "wrangler d1 migrations apply bardsync-development --remote",
+    "db:migrate:local": "wrangler d1 migrations apply DB --local",
+    "db:migrate:remote": "wrangler d1 migrations apply DB --remote --preview",
     "auth:generate": "pnpm dlx auth@latest generate --config auth.config.ts --output server/db/auth-schema.ts"
   },
   "dependencies": {

@@ -1,18 +1,15 @@
 name: Release
 
+# Only create a release when pushing to main
 on:
   push:
     branches: [main]
 
 jobs:
   release:
-    name: Process new release with tagging
+    name: Create a new semantic release
 
     runs-on: ubuntu-latest
-
-    strategy:
-      matrix:
-        node-version: [22]
 
     permissions:
       contents: write
@@ -20,18 +17,20 @@ jobs:
       pull-requests: write
 
     steps:
+      # Depth 0 needed for full commit history
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
-          fetch-depth: 0 # Needed for tags history
+          fetch-depth: 0
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
 
-      - name: Use Node.js ${{ matrix.node-version }}
+      # Uses the node version declared on the package.json
+      - name: Use Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: ${{ matrix.node-version }}
+          node-version-file: package.json
           cache: pnpm
 
       - name: Install dependencies

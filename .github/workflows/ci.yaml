@@ -1,24 +1,27 @@
-name: CI
+name: Continuous Integration
 
+# Only run CI when opening a PR against development or main
 on:
   pull_request:
-    branches: [main, development]
+    branches: [development, main]
 
 jobs:
   ci:
-    name: Commit validation, build and test
+    name: Validates PR commits, build and test project
 
     runs-on: ubuntu-latest
 
+    # Matrix can include other node version for future migrations
     strategy:
       matrix:
-        node-version: [22]
+        node-version: [24]
 
     steps:
+      # Depth 0 needed for full commit history
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
-          fetch-depth: 0 # Needed for commit history
+          fetch-depth: 0
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
@@ -32,11 +35,12 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      # Checks that every commit in the PR follows the commit linting rules
       - name: Validate commit messages
         run: |
           npx commitlint \
-            --from=origin/${{ github.event.pull_request.base.ref }} \
-            --to=HEAD \
+            --from=${{ github.event.pull_request.base.sha }} \
+            --to=${{ github.event.pull_request.head.sha }} \
             --verbose
 
       - name: Build project

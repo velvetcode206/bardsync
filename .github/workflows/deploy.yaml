@@ -68,4 +68,4 @@ jobs:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           gitHubToken: ${{ secrets.GITHUB_TOKEN }}
-          command: ${{ env.IS_PRODUCTION == 'true' && 'deploy' || format('preview --name {0}', env.PREVIEW_NAME) }}
+          command: ${{ env.IS_PRODUCTION == 'true' && 'deploy' || format('preview --name {0}', env.WORKER_PREVIEW_NAME) }}

@@ -67,7 +67,7 @@
     "tsx": "^4.23.15",
     "typescript": "^6.0.3",
     "vue-tsc": "^3.3.13",
-    "wrangler": "^4.152.0"
+    "wrangler": "^4.170.0"
   },
   "lint-staged": {
     "*.{js,ts,mjs,cjs,vue,json,md,yml,yaml}": "eslint . --fix"

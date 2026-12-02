@@ -1,61 +1,94 @@
-name: Deploy
+name: Continuous Deployment
 
+# Production: push to main deploys the production worker.
+# Staging preview: push to development updates the "development" preview.
+# Feature previews: PRs from feature branches get a preview named after the branch.
+# PRs from development/main are skipped, since their previews are already kept current by the push triggers above.
 on:
   push:
     branches: [development, main]
+  pull_request:
+    branches: [development, main]
 
-concurrency:
-  group: deploy-${{ github.ref }}
-  cancel-in-progress: false
-
+# Least privilege: deployments:write lets wrangler-action create the GitHub deployment entry
 permissions:
   contents: read
+  deployments: write
 
 env:
-  D1_DATABASE: ${{ github.ref == 'refs/heads/main' && 'bardsync-production' || 'bardsync-development' }}
-  CLOUDFLARE_ENV: ${{ github.ref == 'refs/heads/main' && 'production' || 'development' }}
+  # True only for a push to main; everything else is a preview
+  IS_PRODUCTION: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+  # D1 binding name declared in the wrangler config
+  D1_DATABASE_BINDING: DB
 
 jobs:
-  deploy:
-    name: Apply Migrations and Deploy Workers
+  cd:
+    name: Apply migrations and deploy worker or preview
     runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        node-version: [22]
-    environment:
-      name: ${{ github.ref == 'refs/heads/main' && 'production' || 'development' }}
-      url: ${{ steps.worker-deploy.outputs.deployment-url }}
+    timeout-minutes: 15
+
+    # Never cancel a running deploy.
+    # Keyed on the target branch so each preview (and production) is serialized separately.
+    concurrency:
+      group: cd-${{ github.head_ref || github.ref_name }}
+      cancel-in-progress: false
+
+    # Run for pushes, and for PRs only when:
+    #  - the source is a feature branch (not development/main)
+    #  - the PR comes from this repo (forks have no access to secrets)
+    if: >-
+      github.event_name == 'push' ||
+      (github.head_ref != 'development' &&
+       github.head_ref != 'main' &&
+       github.event.pull_request.head.repo.full_name == github.repository)
 
     steps:
+      # Branch name (PR source or pushed branch) -> lowercase, non [a-z0-9] -> "-",
+      # trimmed of leading/trailing "-" and capped at 40 chars.
+      # Saved to WORKER_PREVIEW_NAME for all later steps in this job.
+      # The branch goes through env, not inline in the script, to avoid script injection.
+      - name: Compute worker preview name
+        env:
+          BRANCH: ${{ github.head_ref || github.ref_name }}
+        run: |
+          NAME=$(echo "$BRANCH" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9]/-/g; s/^-*//; s/-*$//' | cut -c1-40)
+          echo "WORKER_PREVIEW_NAME=$NAME" >> "$GITHUB_ENV"
+
       - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
 
-      - name: Setup Node.js ${{ matrix.node-version }}
+      # Node version comes from package.json
+      - name: Use Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: ${{ matrix.node-version }}
+          node-version-file: package.json
           cache: pnpm
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      # Build before migrating, so a failed build never leaves a migrated database behind
+      - name: Build project
+        run: pnpm build
+
+      # Production migrates the production database; previews migrate the shared preview database
       - name: Apply migrations
         uses: cloudflare/wrangler-action@v4
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: d1 migrations apply ${{ env.D1_DATABASE }} --remote
+          command: d1 migrations apply ${{ env.D1_DATABASE_BINDING }} ${{ env.IS_PRODUCTION == 'true' && '--remote' || '--remote --preview' }}
 
-      - name: Build project
-        run: pnpm build
-
+      # Production: deploy. Otherwise: create/update the branch preview.
+      # gitHubToken lets wrangler-action create the GitHub deployment entry.
       - name: Deploy worker
         id: worker-deploy
         uses: cloudflare/wrangler-action@v4
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          environment: ${{ env.CLOUDFLARE_ENV }}
+          gitHubToken: ${{ secrets.GITHUB_TOKEN }}
+          command: ${{ env.IS_PRODUCTION == 'true' && 'deploy' || format('preview --name {0}', env.WORKER_PREVIEW_NAME) }}

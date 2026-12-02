@@ -8,10 +8,7 @@ export default defineNuxtConfig({
   devtools: { enabled: true },
   nitro: {
     preset: 'cloudflare-module',
-    cloudflare: {
-      deployConfig: false,
-      nodeCompat: true,
-    },
+    cloudflare: { nodeCompat: true },
   },
   vite: {
     plugins: [

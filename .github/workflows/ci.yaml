@@ -1,15 +1,24 @@
 name: Continuous Integration
 
-# Only run CI when opening a PR against development or main
+# Runs on every PR against development or main (including development -> main).
+# CI only verifies code and deploys nothing.
 on:
   pull_request:
     branches: [development, main]
 
+permissions:
+  contents: read
+
+# A new push to the same PR makes the previous run stale, so cancel it to save compute
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.head_ref }}
+  cancel-in-progress: true
+
 jobs:
   ci:
     name: Validates PR commits, build and test project
-
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     # Matrix can include other node version for future migrations
     strategy:
@@ -17,7 +26,7 @@ jobs:
         node-version: [24]
 
     steps:
-      # Depth 0 needed for full commit history
+      # Depth 0 is needed so commitlint can walk the PR's full commit range
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
@@ -46,5 +55,6 @@ jobs:
       - name: Build project
         run: pnpm build
 
+      # --if-present skips the step instead of failing when there is no "test" script
       - name: Run tests
-        run: pnpm test --if-present
+        run: pnpm run --if-present test

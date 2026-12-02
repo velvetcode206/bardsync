@@ -5,19 +5,29 @@ on:
   push:
     branches: [main]
 
+# Publishing a release has side effects that can't be undone cleanly, so two merges
+# to main must never run semantic-release at the same time.
+# Never cancel a running release: queue the next one instead.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 jobs:
   release:
     name: Create a new semantic release
-
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
+    # contents needed to push tags and create the GitHub release.
+    # issues needed to comment on released issues.
+    # pull-requests needed to comment on released pull requests.
     permissions:
       contents: write
       issues: write
       pull-requests: write
 
     steps:
-      # Depth 0 needed for full commit history
+      # Depth 0 is needed because semantic-release reads the full commit history and tags to work out the next version
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
@@ -36,8 +46,9 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      # HUSKY=0 disables git hooks, which aren't needed in CI
       - name: Run semantic-release
-        run: npx semantic-release
+        run: pnpm exec semantic-release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           HUSKY: 0
